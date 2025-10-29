@@ -1,0 +1,76 @@
+{
+  "name": "@trim-format/trim",
+  "version": "0.8.0",
+  "description": "TRIM Format - Token-efficient Indented Notation for Data. A data serialization format optimized for token efficiency in LLM contexts, reducing token count by 50-70% compared to JSON.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "browser": "dist/trim.min.js",
+  "scripts": {
+    "build": "tsc",
+    "build:bundle": "npm run build && esbuild dist/index.js --bundle --minify --platform=node --outfile=dist/trim.min.js --format=cjs",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "npm run clean && npm run build && npm run build:bundle",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "test:verbose": "jest --verbose"
+  },
+  "keywords": [
+    "trim",
+    "serialization",
+    "data-format",
+    "llm",
+    "token-efficient",
+    "json-alternative",
+    "encoding",
+    "decoding"
+  ],
+  "author": "",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/trim-format.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/trim-format/issues"
+  },
+  "homepage": "https://github.com/yourusername/trim-format#readme",
+  "devDependencies": {
+    "@types/jest": "^29.5.0",
+    "@types/node": "^20.0.0",
+    "esbuild": "^0.19.12",
+    "jest": "^29.5.0",
+    "ts-jest": "^29.1.0",
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/tests"
+    ],
+    "testMatch": [
+      "**/*.test.ts"
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.ts",
+      "!src/**/*.d.ts"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "branches": 93,
+        "functions": 93,
+        "lines": 93,
+        "statements": 93
+      }
+    }
+  }
+}

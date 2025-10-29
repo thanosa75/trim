@@ -1,0 +1,40 @@
+[project]
+name = "trim-format"
+version = "0.8.0"
+description = "TRIM (Token-efficient Indented Notation for Data) - A data serialization format optimized for LLM token efficiency"
+readme = "README.md"
+authors = [
+    { name = "Thanos Angelatos", email = "agelatos@gmail.com" }
+]
+requires-python = ">=3.9"
+dependencies = []
+license = { text = "BSD-3-Clause" }
+keywords = ["trim", "serialization", "llm", "token-efficient", "data-format"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: BSD License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Text Processing",
+]
+
+[project.urls]
+Homepage = "https://github.com/yourusername/trim-format"
+Documentation = "https://github.com/yourusername/trim-format#readme"
+Repository = "https://github.com/yourusername/trim-format"
+
+[build-system]
+requires = ["uv_build>=0.9.4,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4.2",
+]
