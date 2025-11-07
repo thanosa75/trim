@@ -9,7 +9,6 @@
     "moduleResolution": "node",
     "resolveJsonModule": true,
     "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
     
     /* Emit */
     "declaration": true,

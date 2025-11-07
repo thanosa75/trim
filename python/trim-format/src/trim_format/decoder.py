@@ -3,10 +3,12 @@ TRIM Format Decoder
 
 Decodes TRIM format strings into Python dictionaries.
 Supports dictionary mappings, nested objects, arrays, and all TRIM data types.
+Includes word-level value decompression.
 """
 
-from typing import Any, Dict, List, Optional, TextIO, Union
+from typing import Any, Dict, List, Optional, TextIO, Union, Tuple
 from .exceptions import TRIMDecodeError
+from .word_dict import decode_text_with_word_dict, parse_word_dict_line
 
 
 def _unescape_value(value: str) -> str:
@@ -37,7 +39,7 @@ def _unescape_value(value: str) -> str:
     return value
 
 
-def _parse_value(value: str) -> Any:
+def _parse_value(value: str, word_dict: Optional[Dict[str, str]] = None) -> Any:
     """
     Parse a TRIM value and infer its type.
     
@@ -55,6 +57,7 @@ def _parse_value(value: str) -> Any:
     
     Args:
         value: The raw value string
+        word_dict: Optional word dictionary for decompression
         
     Returns:
         The parsed value with appropriate Python type
@@ -89,6 +92,9 @@ def _parse_value(value: str) -> Any:
         array_elements = []
         for part in parts:
             unescaped = _unescape_value(part.replace('\x01', ',').strip())
+            # Apply word dict decompression if available
+            if word_dict:
+                unescaped = decode_text_with_word_dict(unescaped, word_dict)
             # Try to infer type for each element
             if unescaped == 'true':
                 array_elements.append(True)
@@ -106,30 +112,38 @@ def _parse_value(value: str) -> Any:
                     array_elements.append(unescaped)
         return array_elements
     
-    # Try to parse as number
+    # It's a string - unescape first
+    result = _unescape_value(value.replace('\x01', ','))
+    
+    # Apply word dict decompression if available (before number parsing)
+    if word_dict:
+        result = decode_text_with_word_dict(result, word_dict)
+    
+    # Try to parse as number AFTER word dict expansion
     try:
-        if '.' in value or 'e' in value.lower():
-            return float(value)
+        if '.' in result or 'e' in result.lower():
+            return float(result)
         else:
-            return int(value)
+            return int(result)
     except ValueError:
         pass
     
-    # It's a string - unescape and restore commas
-    return _unescape_value(value.replace('\x01', ','))
+    return result
 
 
-def _parse_dictionary_line(line: str) -> Dict[str, str]:
+def _parse_dictionary_line(line: str) -> Tuple[Dict[str, str], Dict[str, str]]:
     """
-    Parse the #TRIM-DICT: line into a mapping dictionary.
+    Parse the #TRIM-DICT: line into field and word mapping dictionaries.
     
-    Format: #TRIM-DICT:full_name:abbrev;another:ab
+    Format: #TRIM-DICT:full_name:abbrev;another:ab$word1:w1_;word2:w2_
     
     Args:
         line: The dictionary line (must start with #TRIM-DICT:)
         
     Returns:
-        Dictionary mapping abbreviations to full field names
+        Tuple of (field_map, word_dict) where:
+        - field_map: Dictionary mapping abbreviations to full field names
+        - word_dict: Dictionary mapping words to abbreviations
         
     Raises:
         TRIMDecodeError: If dictionary line format is invalid
@@ -139,35 +153,47 @@ def _parse_dictionary_line(line: str) -> Dict[str, str]:
     
     dict_content = line[11:]  # Remove '#TRIM-DICT:' prefix
     field_map = {}
+    word_dict = {}
     
     if not dict_content.strip():
-        return field_map
+        return field_map, word_dict
     
-    for mapping in dict_content.split(';'):
-        mapping = mapping.strip()
-        if not mapping:
-            continue
+    # Split on $ to separate field dictionary from word dictionary
+    parts = dict_content.split('$', 1)
+    field_dict_str = parts[0] if parts else ""
+    word_dict_str = parts[1] if len(parts) > 1 else ""
+    
+    # Parse field dictionary
+    if field_dict_str.strip():
+        for mapping in field_dict_str.split(';'):
+            mapping = mapping.strip()
+            if not mapping:
+                continue
+                
+            if ':' not in mapping:
+                raise TRIMDecodeError(f"Invalid dictionary mapping (missing colon): {mapping}")
             
-        if ':' not in mapping:
-            raise TRIMDecodeError(f"Invalid dictionary mapping (missing colon): {mapping}")
-        
-        parts = mapping.split(':', 1)
-        if len(parts) != 2:
-            raise TRIMDecodeError(f"Invalid dictionary mapping: {mapping}")
-        
-        full_name, abbrev = parts
-        full_name = full_name.strip()
-        abbrev = abbrev.strip()
-        
-        if not full_name or not abbrev:
-            raise TRIMDecodeError(f"Empty field name or abbreviation in: {mapping}")
-        
-        if abbrev in field_map:
-            raise TRIMDecodeError(f"Duplicate abbreviation: {abbrev}")
-        
-        field_map[abbrev] = full_name
+            map_parts = mapping.split(':', 1)
+            if len(map_parts) != 2:
+                raise TRIMDecodeError(f"Invalid dictionary mapping: {mapping}")
+            
+            full_name, abbrev = map_parts
+            full_name = full_name.strip()
+            abbrev = abbrev.strip()
+            
+            if not full_name or not abbrev:
+                raise TRIMDecodeError(f"Empty field name or abbreviation in: {mapping}")
+            
+            if abbrev in field_map:
+                raise TRIMDecodeError(f"Duplicate abbreviation: {abbrev}")
+            
+            field_map[abbrev] = full_name
     
-    return field_map
+    # Parse word dictionary
+    if word_dict_str.strip():
+        word_dict = parse_word_dict_line(word_dict_str)
+    
+    return field_map, word_dict
 
 
 def decode(text: str) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
@@ -176,6 +202,7 @@ def decode(text: str) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
     
     Supports:
     - Optional dictionary mappings (#TRIM-DICT:)
+    - Optional word-level value decompression
     - Nested objects (indentation-based)
     - Simple arrays (comma-separated)
     - Object arrays (numeric indices)
@@ -198,6 +225,9 @@ def decode(text: str) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
         
         >>> decode("#TRIM-DICT:name:n\\nn:John\\nage:30")
         {'name': 'John', 'age': 30}
+        
+        >>> decode("#TRIM-DICT:$the:the_;agreement:agmt\\ntext:the_ agmt")
+        {'text': 'the agreement'}
     """
     if not text or not text.strip():
         return {}
@@ -206,10 +236,11 @@ def decode(text: str) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
     
     # Parse dictionary if present
     field_map = {}
+    word_dict = {}
     start_line = 0
     
     if lines and lines[0].startswith('#TRIM-DICT:'):
-        field_map = _parse_dictionary_line(lines[0])
+        field_map, word_dict = _parse_dictionary_line(lines[0])
         start_line = 1
     
     # Parse records (separated by blank lines)
@@ -235,7 +266,7 @@ def decode(text: str) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
     # Parse each record
     parsed_records = []
     for record_lines in records:
-        parsed_record = _parse_record(record_lines, field_map)
+        parsed_record = _parse_record(record_lines, field_map, word_dict)
         parsed_records.append(parsed_record)
     
     # Return single dict or list of dicts
@@ -244,13 +275,18 @@ def decode(text: str) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
     return parsed_records
 
 
-def _parse_record(lines: List[str], field_map: Dict[str, str]) -> Dict[str, Any]:
+def _parse_record(
+    lines: List[str],
+    field_map: Dict[str, str],
+    word_dict: Optional[Dict[str, str]] = None
+) -> Dict[str, Any]:
     """
     Parse a single TRIM record into a Python dict.
     
     Args:
         lines: Lines belonging to this record
         field_map: Dictionary mapping abbreviations to full names
+        word_dict: Optional dictionary for word-level decompression
         
     Returns:
         Parsed dictionary
@@ -342,8 +378,8 @@ def _parse_record(lines: List[str], field_map: Dict[str, str]) -> Dict[str, Any]
             
             stack.append((new_dict, indent))
         else:
-            # Has a value
-            parsed_value = _parse_value(value)
+            # Has a value - apply word dictionary decompression
+            parsed_value = _parse_value(value, word_dict)
             
             if is_array_index:
                 # This is an array element

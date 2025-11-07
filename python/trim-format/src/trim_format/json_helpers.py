@@ -15,15 +15,21 @@ from .exceptions import TRIMEncodeError, TRIMDecodeError
 def json_to_trim(
     json_str: str,
     use_dictionary: bool = False,
-    abbrev_map: Optional[Dict[str, str]] = None
+    abbrev_map: Optional[Dict[str, str]] = None,
+    use_word_dict: bool = False,
+    min_word_occurrences: int = 3,
+    max_words: int = 200
 ) -> str:
     """
     Convert a JSON string to TRIM format.
     
     Args:
         json_str: JSON format string
-        use_dictionary: Whether to use dictionary abbreviations
+        use_dictionary: Whether to use dictionary abbreviations for field names
         abbrev_map: Optional mapping of full field names to abbreviations
+        use_word_dict: Whether to use word-level value compression
+        min_word_occurrences: Minimum occurrences for word compression (default: 3)
+        max_words: Maximum number of words to compress (default: 200)
         
     Returns:
         TRIM format string
@@ -35,10 +41,14 @@ def json_to_trim(
     Examples:
         >>> json_to_trim('{"name": "John", "age": 30}')
         'name:John\\nage:30'
+        
+        >>> json_to_trim('{"text": "the agreement is binding"}', use_word_dict=True)
+        '#TRIM-DICT:$the:the_;agreement:agmt\\ntext:the_ agmt is binding'
     """
     try:
         obj = json.loads(json_str)
-        return encode(obj, use_dictionary, abbrev_map)
+        return encode(obj, use_dictionary, abbrev_map, use_word_dict,
+                     min_word_occurrences, max_words)
     except json.JSONDecodeError as e:
         raise TRIMEncodeError(f"Invalid JSON: {e}")
     except Exception as e:
@@ -82,7 +92,10 @@ def json_file_to_trim_file(
     json_filepath: str,
     trim_filepath: str,
     use_dictionary: bool = False,
-    abbrev_map: Optional[Dict[str, str]] = None
+    abbrev_map: Optional[Dict[str, str]] = None,
+    use_word_dict: bool = False,
+    min_word_occurrences: int = 3,
+    max_words: int = 200
 ) -> None:
     """
     Convert a JSON file to TRIM format file.
@@ -90,8 +103,11 @@ def json_file_to_trim_file(
     Args:
         json_filepath: Path to input JSON file
         trim_filepath: Path to output TRIM file
-        use_dictionary: Whether to use dictionary abbreviations
+        use_dictionary: Whether to use dictionary abbreviations for field names
         abbrev_map: Optional mapping of full field names to abbreviations
+        use_word_dict: Whether to use word-level value compression
+        min_word_occurrences: Minimum occurrences for word compression (default: 3)
+        max_words: Maximum number of words to compress (default: 200)
         
     Raises:
         TRIMEncodeError: If conversion fails
@@ -99,12 +115,14 @@ def json_file_to_trim_file(
         
     Examples:
         >>> json_file_to_trim_file('data.json', 'data.trim')
+        >>> json_file_to_trim_file('legal.json', 'legal.trim', use_word_dict=True)
     """
     try:
         with open(json_filepath, 'r', encoding='utf-8') as f:
             json_str = f.read()
         
-        trim_str = json_to_trim(json_str, use_dictionary, abbrev_map)
+        trim_str = json_to_trim(json_str, use_dictionary, abbrev_map,
+                               use_word_dict, min_word_occurrences, max_words)
         
         with open(trim_filepath, 'w', encoding='utf-8') as f:
             f.write(trim_str)

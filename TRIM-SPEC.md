@@ -1947,7 +1947,7 @@ Tools that would benefit the ecosystem:
 
 ## License
 
-This specification is released under **CC0 1.0 Universal (Public Domain)**. 
+This specification is released under the **BSD 3-Clause License**.
 
 You are free to:
 - Implement parsers and tools
